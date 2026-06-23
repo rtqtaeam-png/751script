@@ -1,0 +1,627 @@
+-- Teamwork Tower Ultra Hub - Solara V3 Optimized
+-- [751 MULTI-LANGUAGE EDITION - FIXED FLY FALLING & INTRO]
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local localPlayer = Players.LocalPlayer
+local guiVisible = true
+local isTweening = false
+local currentLanguage = "EN"
+
+-- الحالات والخصائص الثابتة
+local farming = false local flying = false local spinning = false local infJumpEnabled = false
+local freezeEnabled = false local noclipEnabled = false local speedEnabled = false local wallHopEnabled = false
+local auraPoseEnabled = false local headlessHandheldEnabled = false local rightLegCutEnabled = false local babyCryEnabled = false
+local tpToolEnabled = false local carpetEnabled = false local invisibleEnabled = false local spectateEnabled = false local bagFollowEnabled = false
+
+local tpToolInstance = nil local carpetToolInstance = nil local originalTargetName = "" local currentTargetPlayer = nil
+local point1_CFrame = nil local point2_CFrame = nil
+local GLIDE_SPEED = 150 local FLY_SPEED = 50 local spinSpeed = 100 local customSpeed = 16 local wallHopKey = Enum.KeyCode.F
+local originalJoints = {} local invisibleParts = {}
+
+local LanguagePack = {
+    AR = {
+        Title = "   751 | تاور الـتـعـاون الـخـارق",
+        BtnPoint1 = "تحديد نقطة 1", BtnPoint2 = "تحديد نقطة 2", BtnFarmOn = "إيقاف المزرعة", BtnFarmOff = "بدء المزرعة",
+        BtnFly = "طيران النخبة: ", BtnNoclip = "اختراق الجدران: ", BtnInfJump = "قفز لا نهائي: ", BtnFreeze = "تجميد في الهواء: ",
+        BtnWallHop = "نظام قفز الجدار: ", BtnAura = "وضعية الهالة: ", BtnHeadless = "وضعية بدون رأس: ", BtnLegCut = "قطع الرقم اليمنى: ",
+        BtnBabyCry = "وضعية بكاء الطفل: ", BtnSpeed = "السرعة: ", BtnSpin = "الدوران: ",
+        BtnTpTool = "أداة الانتقال (ماوس): ", BtnCarpet = "سجادة الطيران: ", BtnInvisible = "اختفاء حقيقي: ",
+        PlayerHolder = "ضع اسم اللاعب هنا...", BtnSpectate = "مشاهدة اللاعب: ", BtnTeleport = "انتقال للاعب", BtnBag = "الالتصاق كحقيبة: "
+    },
+    EN = {
+        Title = "   751 | Teamwork Tower Ultra",
+        BtnPoint1 = "Set Checkpoint 1", BtnPoint2 = "Set Checkpoint 2", BtnFarmOn = "STOP FARM", BtnFarmOff = "START FARM",
+        BtnFly = "HD Fly Mode: ", BtnNoclip = "Noclip (Walls): ", BtnInfJump = "Infinite Jump: ", BtnFreeze = "Freeze In Air: ",
+        BtnWallHop = "Wall Hop System: ", BtnAura = "Aura Pose: ", BtnHeadless = "Headless Pose: ", BtnLegCut = "Cut Right Leg: ",
+        BtnBabyCry = "Baby Cry Pose: ", BtnSpeed = "Speed: ", BtnSpin = "Spin: ",
+        BtnTpTool = "Get TP Tool: ", BtnCarpet = "Carpet Fly: ", BtnInvisible = "True Invisible: ",
+        PlayerHolder = "Enter player name...", BtnSpectate = "Spectate View: ", BtnTeleport = "Teleport To Player", BtnBag = "Attach As Bag: "
+    }
+}
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Parent = localPlayer:WaitForChild("PlayerGui")
+ScreenGui.Name = "751_TeamworkTowerUltra"
+ScreenGui.ResetOnSpawn = false
+
+-- =======================================================
+-- دالة تنظيف وإصلاح فيزياء اللاعب عند إيقاف الطيران (مهمة جداً)
+-- =======================================================
+local function clearPhysicsBugs()
+    local character = localPlayer.Character 
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid") 
+    local hrp = character and character:FindFirstChild("HumanoidRootPart")
+    
+    if humanoid then 
+        humanoid.PlatformStand = false 
+        humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) 
+        humanoid:ChangeState(Enum.HumanoidStateType.GettingUp) -- تجعل اللاعب يقف فوراً بدل الوقوع كالجثة
+    end
+    if hrp then 
+        for _, obj in pairs(hrp:GetChildren()) do 
+            if obj:IsA("BodyVelocity") or obj:IsA("BodyGyro") or obj:IsA("BodyPosition") then 
+                obj:Destroy() 
+            end 
+        end 
+    end 
+end
+
+-- =======================================================
+-- واجهة البداية الزرقاء الصغيرة (أنيقة وموسطة مع أنيميشن)
+-- =======================================================
+local IntroBox = Instance.new("Frame", ScreenGui)
+IntroBox.Size = UDim2.new(0, 320, 0, 160)
+IntroBox.Position = UDim2.new(0.5, -160, 0.5, -80)
+IntroBox.BackgroundColor3 = Color3.fromRGB(15, 25, 45)
+IntroBox.BackgroundTransparency = 1
+local IntroCorner = Instance.new("UICorner", IntroBox)
+IntroCorner.CornerRadius = UDim.new(0, 12)
+local IntroStroke = Instance.new("UIStroke", IntroBox)
+IntroStroke.Color = Color3.fromRGB(30, 100, 220)
+IntroStroke.Thickness = 2
+IntroStroke.Transparency = 1
+
+local IntroText = Instance.new("TextLabel", IntroBox)
+IntroText.Size = UDim2.new(1, 0, 1, 0)
+IntroText.BackgroundTransparency = 1
+IntroText.Text = "MADE BY 751"
+IntroText.TextColor3 = Color3.fromRGB(255, 255, 255)
+IntroText.Font = Enum.Font.SourceSansBold
+IntroText.TextSize = 28
+IntroText.TextTransparency = 1
+
+TweenService:Create(IntroBox, TweenInfo.new(0.5), {BackgroundTransparency = 0.1}):Play()
+TweenService:Create(IntroStroke, TweenInfo.new(0.5), {Transparency = 0}):Play()
+TweenService:Create(IntroText, TweenInfo.new(0.5), {TextTransparency = 0}):Play()
+task.wait(2)
+
+TweenService:Create(IntroText, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
+task.wait(0.4)
+IntroText:Destroy()
+
+local LangFrame = Instance.new("Frame", IntroBox)
+LangFrame.Size = UDim2.new(1, 0, 1, 0)
+LangFrame.BackgroundTransparency = 1
+
+local BtnArabic = Instance.new("TextButton", LangFrame)
+BtnArabic.Size = UDim2.new(0, 120, 0, 45)
+BtnArabic.Position = UDim2.new(0, 25, 0.5, -225)
+BtnArabic.BackgroundColor3 = Color3.fromRGB(20, 40, 30)
+BtnArabic.Text = "العربية 🇸🇦"
+BtnArabic.TextColor3 = Color3.fromRGB(255, 255, 255)
+BtnArabic.Font = Enum.Font.SourceSansBold
+BtnArabic.TextSize = 18
+BtnArabic.TextTransparency = 1
+BtnArabic.BackgroundTransparency = 1
+Instance.new("UICorner", BtnArabic).CornerRadius = UDim.new(0, 8)
+
+local BtnEnglish = Instance.new("TextButton", LangFrame)
+BtnEnglish.Size = UDim2.new(0, 120, 0, 45)
+BtnEnglish.Position = UDim2.new(1, -145, 0.5, -225)
+BtnEnglish.BackgroundColor3 = Color3.fromRGB(30, 35, 60)
+BtnEnglish.Text = "English 🇺🇸"
+BtnEnglish.TextColor3 = Color3.fromRGB(255, 255, 255)
+BtnEnglish.Font = Enum.Font.SourceSansBold
+BtnEnglish.TextSize = 18
+BtnEnglish.TextTransparency = 1
+BtnEnglish.BackgroundTransparency = 1
+Instance.new("UICorner", BtnEnglish).CornerRadius = UDim.new(0, 8)
+
+TweenService:Create(BtnArabic, TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 25, 0.5, -22), TextTransparency = 0, BackgroundTransparency = 0}):Play()
+TweenService:Create(BtnEnglish, TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(1, -145, 0.5, -22), TextTransparency = 0, BackgroundTransparency = 0}):Play()
+
+-- =======================================================
+-- بناء القائمة الرئيسية (سوداء عريضة ومحسنة الأداء)
+-- =======================================================
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = ScreenGui
+MainFrame.BackgroundColor3 = Color3.fromRGB(15, 10, 10)
+MainFrame.BackgroundTransparency = 0.2
+MainFrame.Position = UDim2.new(0.05, 0, 0.15, 0)
+MainFrame.Size = UDim2.new(0, 370, 0, 480)
+MainFrame.Active = true
+MainFrame.Visible = false
+
+local UICorner_Frame = Instance.new("UICorner", MainFrame)
+UICorner_Frame.CornerRadius = UDim.new(0, 14)
+
+local UIStroke = Instance.new("UIStroke", MainFrame)
+UIStroke.Color = Color3.fromRGB(220, 20, 20)
+UIStroke.Thickness = 2.5
+
+local Title = Instance.new("TextLabel")
+Title.Parent = MainFrame
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundColor3 = Color3.fromRGB(30, 5, 5)
+Title.BackgroundTransparency = 0.1
+Title.TextColor3 = Color3.fromRGB(255, 240, 240)
+Title.Font = Enum.Font.SourceSansBold
+Title.TextSize = 16
+Title.TextXAlignment = Enum.TextXAlignment.Left
+local TitleCorner = Instance.new("UICorner", Title)
+TitleCorner.CornerRadius = UDim.new(0, 14)
+
+local Container = Instance.new("ScrollingFrame", MainFrame)
+Container.Size = UDim2.new(1, -20, 1, -55)
+Container.Position = UDim2.new(0, 10, 0, 48)
+Container.BackgroundTransparency = 1
+Container.BorderSizePixel = 0
+Container.ScrollBarThickness = 4
+Container.ScrollBarImageColor3 = Color3.fromRGB(220, 20, 20)
+Container.CanvasSize = UDim2.new(0, 0, 0, 720)
+
+local UIGridLayout = Instance.new("UIGridLayout", Container)
+UIGridLayout.CellSize = UDim2.new(0, 165, 0, 36)
+UIGridLayout.CellPadding = UDim2.new(0, 12, 0, 8)
+UIGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local function createButton(layoutOrder, color)
+    local btn = Instance.new("TextButton", Container)
+    btn.BackgroundColor3 = color or Color3.fromRGB(30, 25, 25)
+    btn.BackgroundTransparency = 0.15
+    btn.Font = Enum.Font.SourceSansBold
+    btn.TextColor3 = Color3.fromRGB(245, 230, 230)
+    btn.TextSize = 13
+    btn.LayoutOrder = layoutOrder
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundTransparency = 0, TextColor3 = Color3.fromRGB(255, 255, 255)}):Play()
+    end)
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundTransparency = 0.15, TextColor3 = Color3.fromRGB(245, 230, 230)}):Play()
+    end)
+    return btn
+end
+
+local BtnPoint1   = createButton(1)
+local BtnPoint2   = createButton(2)
+local BtnFarm     = createButton(3, Color3.fromRGB(180, 20, 20))
+local BtnFly      = createButton(4)
+local BtnNoclip   = createButton(5)
+local BtnInfJump  = createButton(6)
+local BtnFreeze   = createButton(7)
+local BtnWallHop  = createButton(8)
+local BtnAura     = createButton(9, Color3.fromRGB(50, 20, 20))
+local BtnHeadless = createButton(10, Color3.fromRGB(50, 20, 20))
+local BtnLegCut   = createButton(11, Color3.fromRGB(50, 20, 20))
+local BtnBabyCry  = createButton(12, Color3.fromRGB(50, 20, 20))
+local BtnTpTool   = createButton(13, Color3.fromRGB(20, 45, 45))
+local BtnCarpet   = createButton(14, Color3.fromRGB(20, 45, 45))
+local BtnInvisible = createButton(15, Color3.fromRGB(45, 20, 45))
+
+local function createInputContainer(defaultVal, layoutOrder)
+    local frame = Instance.new("Frame", Container)
+    frame.BackgroundTransparency = 1
+    frame.LayoutOrder = layoutOrder
+    local btn = Instance.new("TextButton", frame)
+    btn.Size = UDim2.new(0, 110, 1, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 25, 25)
+    btn.Font = Enum.Font.SourceSansBold
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 13
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    local input = Instance.new("TextBox", frame)
+    input.Size = UDim2.new(0, 45, 1, 0)
+    input.Position = UDim2.new(0, 118, 0, 0)
+    input.BackgroundColor3 = Color3.fromRGB(45, 20, 20)
+    input.Font = Enum.Font.SourceSansBold
+    input.Text = defaultVal
+    input.TextColor3 = Color3.fromRGB(255, 100, 100)
+    input.TextSize = 13
+    Instance.new("UICorner", input).CornerRadius = UDim.new(0, 6)
+    return btn, input
+end
+
+local BtnSpeed, SpeedInput = createInputContainer("50", 16)
+local BtnSpin, SpinInput = createInputContainer("100", 17)
+
+local NameInput = Instance.new("TextBox", Container)
+NameInput.LayoutOrder = 18
+NameInput.BackgroundColor3 = Color3.fromRGB(25, 20, 20)
+NameInput.Font = Enum.Font.SourceSansBold
+NameInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+NameInput.TextSize = 13
+Instance.new("UICorner", NameInput).CornerRadius = UDim.new(0, 6)
+Instance.new("UIStroke", NameInput).Color = Color3.fromRGB(220, 20, 20)
+
+local BtnSpectate = createButton(19)
+local BtnTeleport = createButton(20)
+local BtnBag      = createButton(21, Color3.fromRGB(60, 40, 20))
+
+local WallHopGui = Instance.new("Frame")
+WallHopGui.Name = "WallHopGui"
+WallHopGui.Parent = ScreenGui
+WallHopGui.BackgroundColor3 = Color3.fromRGB(20, 15, 15)
+WallHopGui.BackgroundTransparency = 0.2
+WallHopGui.Position = UDim2.new(0.32, 0, 0.45, 0)
+WallHopGui.Size = UDim2.new(0, 150, 0, 65)
+WallHopGui.Visible = false
+Instance.new("UICorner", WallHopGui).CornerRadius = UDim.new(0, 10)
+local WHStroke = Instance.new("UIStroke", WallHopGui)
+WHStroke.Color = Color3.fromRGB(220, 20, 20)
+WHStroke.Thickness = 2
+
+local WallHopTitle = Instance.new("TextLabel", WallHopGui)
+WallHopTitle.Size = UDim2.new(1, 0, 0, 22)
+WallHopTitle.Text = "Wall Hop Key"
+WallHopTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+WallHopTitle.Font = Enum.Font.SourceSansBold
+WallHopTitle.TextSize = 13
+WallHopTitle.BackgroundTransparency = 1
+
+local BtnKeySelect = Instance.new("TextButton", WallHopGui)
+BtnKeySelect.Size = UDim2.new(0, 126, 0, 30)
+BtnKeySelect.Position = UDim2.new(0, 12, 0, 24)
+BtnKeySelect.BackgroundColor3 = Color3.fromRGB(50, 20, 20)
+BtnKeySelect.Text = "Use Key: F"
+BtnKeySelect.TextColor3 = Color3.fromRGB(255, 100, 100)
+BtnKeySelect.Font = Enum.Font.SourceSansBold
+BtnKeySelect.TextSize = 13
+Instance.new("UICorner", BtnKeySelect).CornerRadius = UDim.new(0, 6)
+
+local function updateInterfaceLanguage()
+    local p = LanguagePack[currentLanguage]
+    Title.Text = p.Title
+    NameInput.PlaceholderText = p.PlayerHolder
+    BtnTeleport.Text = p.BtnTeleport
+    BtnPoint1.Text = p.BtnPoint1
+    BtnPoint2.Text = p.BtnPoint2
+    BtnFarm.Text = farming and p.BtnFarmOn or p.BtnFarmOff
+    BtnFly.Text = p.BtnFly .. (flying and "ON" or "OFF")
+    BtnNoclip.Text = p.BtnNoclip .. (noclipEnabled and "ON" or "OFF")
+    BtnInfJump.Text = p.BtnInfJump .. (infJumpEnabled and "ON" or "OFF")
+    BtnFreeze.Text = p.BtnFreeze .. (freezeEnabled and "ON" or "OFF")
+    BtnWallHop.Text = p.BtnWallHop .. (wallHopEnabled and "ON" or "OFF")
+    BtnAura.Text = p.BtnAura .. (auraPoseEnabled and "ON" or "OFF")
+    BtnHeadless.Text = p.BtnHeadless .. (headlessHandheldEnabled and "ON" or "OFF")
+    BtnLegCut.Text = p.BtnLegCut .. (rightLegCutEnabled and "ON" or "OFF")
+    BtnBabyCry.Text = p.BtnBabyCry .. (babyCryEnabled and "ON" or "OFF")
+    BtnSpeed.Text = p.BtnSpeed .. (speedEnabled and "ON" or "OFF")
+    BtnSpin.Text = p.BtnSpin .. (spinning and "ON" or "OFF")
+    BtnTpTool.Text = p.BtnTpTool .. (tpToolEnabled and "ON" or "OFF")
+    BtnCarpet.Text = p.BtnCarpet .. (carpetEnabled and "ON" or "OFF")
+    BtnInvisible.Text = p.BtnInvisible .. (invisibleEnabled and "ON" or "OFF")
+    BtnSpectate.Text = p.BtnSpectate .. (spectateEnabled and "ON" or "OFF")
+    BtnBag.Text = p.BtnBag .. (bagFollowEnabled and "ON" or "OFF")
+end
+
+local function closeLanguageSelection(lang)
+    currentLanguage = lang
+    updateInterfaceLanguage()
+    
+    TweenService:Create(IntroBox, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
+    TweenService:Create(IntroStroke, TweenInfo.new(0.4), {Transparency = 1}):Play()
+    TweenService:Create(BtnArabic, TweenInfo.new(0.4), {TextTransparency = 1, BackgroundTransparency = 1}):Play()
+    TweenService:Create(BtnEnglish, TweenInfo.new(0.4), {TextTransparency = 1, BackgroundTransparency = 1}):Play()
+    task.wait(0.4)
+    
+    IntroBox:Destroy()
+    MainFrame.Visible = true
+end
+
+BtnArabic.MouseButton1Click:Connect(function() closeLanguageSelection("AR") end)
+BtnEnglish.MouseButton1Click:Connect(function() closeLanguageSelection("EN") end)
+
+-- =======================================================
+-- معالجة نظام الـ HD FLY والـ CARPET الفردي بدقة عالية
+-- =======================================================
+local flyVelocity, flyGyro
+RunService.Heartbeat:Connect(function()
+    local character = localPlayer.Character 
+    local hrp = character and character:FindFirstChild("HumanoidRootPart") 
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    
+    if flying and hrp and humanoid then
+        if not flyVelocity or flyVelocity.Parent ~= hrp then 
+            flyVelocity = Instance.new("BodyVelocity") 
+            flyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge) 
+            flyVelocity.Parent = hrp 
+        end
+        if not flyGyro or flyGyro.Parent ~= hrp then 
+            flyGyro = Instance.new("BodyGyro") 
+            flyGyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge) 
+            flyGyro.Parent = hrp 
+        end
+        local camera = workspace.CurrentCamera local velocity = Vector3.new(0, 0, 0)
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then velocity = velocity + camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then velocity = velocity - camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then velocity = velocity - camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then velocity = velocity + camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then velocity = velocity + Vector3.new(0, 1, 0) elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then velocity = velocity + Vector3.new(0, -1, 0) end
+        flyVelocity.Velocity = velocity.Magnitude > 0 and velocity.Unit * FLY_SPEED or Vector3.new(0,0,0) 
+        flyGyro.CFrame = camera.CFrame 
+        humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+    else 
+        if flyVelocity then flyVelocity:Destroy() flyVelocity = nil end 
+        if flyGyro then flyGyro:Destroy() flyGyro = nil end 
+    end
+end)
+
+BtnFly.MouseButton1Click:Connect(function() 
+    flying = not flying 
+    if flying then 
+        farming = false 
+        clearPhysicsBugs() 
+    else
+        -- بمجرد الإطفاء يتم مسح الأخطاء لكي لا يسقط اللاعب كجثة هامدة
+        clearPhysicsBugs()
+    end 
+    updateInterfaceLanguage() 
+end)
+
+-- نظام السجادة المحسن لعدم الوقوع أرضاً عند الإلغاء
+local carpetVelocity, carpetGyro
+BtnCarpet.MouseButton1Click:Connect(function()
+    carpetEnabled = not carpetEnabled updateInterfaceLanguage()
+    if carpetEnabled then
+        carpetToolInstance = Instance.new("Tool") carpetToolInstance.Name = "751 Carpet" carpetToolInstance.RequiresHandle = false carpetToolInstance.Parent = localPlayer.Backpack
+        local carpetVisual = nil
+        carpetToolInstance.Equipped:Connect(function()
+            local character = localPlayer.Character local hrp = character and character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                carpetVisual = Instance.new("Part", character) carpetVisual.Size = Vector3.new(5, 0.2, 5) carpetVisual.Color = Color3.fromRGB(150, 20, 20)
+                carpetVisual.Material = Enum.Material.Fabric carpetVisual.CanCollide = false
+                local weld = Instance.new("Weld", carpetVisual) weld.Part0 = hrp weld.Part1 = carpetVisual weld.C0 = CFrame.new(0, -3.2, 0)
+                carpetVelocity = Instance.new("BodyVelocity", hrp) carpetVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+                carpetGyro = Instance.new("BodyGyro", hrp) carpetGyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            end
+        end)
+        carpetToolInstance.Unequipped:Connect(function()
+            if carpetVisual then carpetVisual:Destroy() end
+            if carpetVelocity then carpetVelocity:Destroy() carpetVelocity = nil end
+            if carpetGyro then carpetGyro:Destroy() carpetGyro = nil end
+            clearPhysicsBugs() -- إصلاح فوري للوقوف بعد نزع السجادة
+        end)
+    else
+        if carpetToolInstance then carpetToolInstance:Destroy() carpetToolInstance = nil end
+        if localPlayer.Backpack:FindFirstChild("751 Carpet") then localPlayer.Backpack["751 Carpet"]:Destroy() end
+        if localPlayer.Character:FindFirstChild("751 Carpet") then localPlayer.Character["751 Carpet"]:Destroy() end
+        if carpetVelocity then carpetVelocity:Destroy() end if carpetGyro then carpetGyro:Destroy() end
+        clearPhysicsBugs() -- وإصلاح هنا عند إطفاء الزر بالكامل
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if carpetEnabled and carpetVelocity and carpetGyro then
+        local character = localPlayer.Character local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if humanoid then humanoid:ChangeState(Enum.HumanoidStateType.Physics) end
+        local camera = workspace.CurrentCamera local velocity = Vector3.new(0, 0, 0)
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then velocity = velocity + camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then velocity = velocity - camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then velocity = velocity - camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then velocity = velocity + camera.CFrame.RightVector end
+        carpetVelocity.Velocity = velocity.Magnitude > 0 and velocity.Unit * 60 or Vector3.new(0,0,0)
+        carpetGyro.CFrame = camera.CFrame
+    end
+end)
+
+-- =======================================================
+-- بقية الأنظمة الثابتة والخصائص (بدون أي أخطاء أو لاق)
+-- =======================================================
+NameInput.Changed:Connect(function(property)
+    if property == "Text" and NameInput.Text ~= "" then
+        local text = NameInput.Text:lower()
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= localPlayer and player.Name:lower():sub(1, #text) == text then
+                originalTargetName = player.Name currentTargetPlayer = player break
+            end
+        end
+    end
+end)
+NameInput.FocusLost:Connect(function() if originalTargetName ~= "" then NameInput.Text = originalTargetName end end)
+
+BtnTpTool.MouseButton1Click:Connect(function()
+    tpToolEnabled = not tpToolEnabled updateInterfaceLanguage()
+    if tpToolEnabled then
+        tpToolInstance = Instance.new("Tool") tpToolInstance.Name = "751 TP Tool" tpToolInstance.RequiresHandle = false tpToolInstance.Parent = localPlayer.Backpack
+        tpToolInstance.Activated:Connect(function()
+            local mouse = localPlayer:GetMouse() local character = localPlayer.Character local hrp = character and character:FindFirstChild("HumanoidRootPart")
+            if hrp and mouse.Hit then hrp.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0)) end
+        end)
+    else
+        if tpToolInstance then tpToolInstance:Destroy() tpToolInstance = nil end
+        if localPlayer.Backpack:FindFirstChild("751 TP Tool") then localPlayer.Backpack["751 TP Tool"]:Destroy() end
+        if localPlayer.Character:FindFirstChild("751 TP Tool") then localPlayer.Character["751 TP Tool"]:Destroy() end
+    end
+end)
+
+BtnInvisible.MouseButton1Click:Connect(function()
+    invisibleEnabled = not invisibleEnabled updateInterfaceLanguage()
+    local character = localPlayer.Character
+    if character then
+        for _, part in pairs(character:GetDescendants()) do
+            if part:IsA("BasePart") or part:IsA("Decal") then
+                if invisibleEnabled then if part.Name ~= "HumanoidRootPart" then invisibleParts[part] = part.Transparency part.Transparency = 1 end
+                else if invisibleParts[part] then part.Transparency = invisibleParts[part] end end
+            end
+        end
+        if not invisibleEnabled then table.clear(invisibleParts) end
+    end
+end)
+
+BtnSpectate.MouseButton1Click:Connect(function()
+    spectateEnabled = not spectateEnabled updateInterfaceLanguage()
+    local camera = workspace.CurrentCamera
+    if spectateEnabled and currentTargetPlayer and currentTargetPlayer.Character then
+        local targetHumanoid = currentTargetPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if targetHumanoid then camera.CameraSubject = targetHumanoid end
+    else
+        spectateEnabled = false updateInterfaceLanguage()
+        local myHumanoid = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if myHumanoid then camera.CameraSubject = myHumanoid end
+    end
+end)
+
+BtnTeleport.MouseButton1Click:Connect(function()
+    if currentTargetPlayer and currentTargetPlayer.Character then
+        local targetHrp = currentTargetPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local myHrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if targetHrp and myHrp then myHrp.CFrame = targetHrp.CFrame + Vector3.new(0, 2, 0) end
+    end
+end)
+
+BtnBag.MouseButton1Click:Connect(function() bagFollowEnabled = not bagFollowEnabled updateInterfaceLanguage() end)
+RunService.Heartbeat:Connect(function()
+    if bagFollowEnabled and currentTargetPlayer and currentTargetPlayer.Character then
+        local targetTorso = currentTargetPlayer.Character:FindFirstChild("Torso") or currentTargetPlayer.Character:FindFirstChild("UpperTorso")
+        local myHrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if targetTorso and myHrp then myHrp.CFrame = targetTorso.CFrame * CFrame.new(0, 0, 1.5) myHrp.AssemblyLinearVelocity = Vector3.new(0,0,0) end
+    end
+end)
+
+local function makeDraggable(frame)
+    local dragging, dragInput, dragStart, startPos
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true dragStart = input.Position startPos = frame.Position
+            input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+        end
+    end)
+    frame.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement then dragInput = input end end)
+    UserInputService.InputChanged:Connect(function(input) if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end end)
+end
+makeDraggable(MainFrame) makeDraggable(WallHopGui)
+
+local originalPosition = MainFrame.Position
+UserInputService.InputBegan:Connect(function(input, gpe)
+    if not gpe and input.KeyCode == Enum.KeyCode.B and not isTweening then
+        isTweening = true guiVisible = not guiVisible
+        if guiVisible then
+            MainFrame.Visible = true if wallHopEnabled then WallHopGui.Visible = true end
+            MainFrame.Position = originalPosition + UDim2.new(0, 0, -0.04, 0) MainFrame.BackgroundTransparency = 1
+            TweenService:Create(MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = originalPosition, BackgroundTransparency = 0.2}):Play()
+            task.wait(0.25)
+        else
+            originalPosition = MainFrame.Position local targetPos = originalPosition + UDim2.new(0, 0, -0.04, 0)
+            TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = targetPos, BackgroundTransparency = 1}):Play()
+            task.wait(0.2) MainFrame.Visible = false WallHopGui.Visible = false
+        end
+        isTweening = false
+    end
+end)
+
+local function saveOriginalJoints(character)
+    local torso = character:FindFirstChild("Torso") local hrp = character:FindFirstChild("HumanoidRootPart")
+    if torso then
+        for _, joint in pairs(torso:GetChildren()) do if joint:IsA("Motor6D") and not originalJoints[joint.Name] then originalJoints[joint.Name] = {Joint = joint, C0 = joint.C0, C1 = joint.C1} end end
+        local neck = torso:FindFirstChild("Neck") if neck and not originalJoints["Neck"] then originalJoints["Neck"] = {Joint = neck, C0 = neck.C0, C1 = neck.C1} end
+    end
+    if hrp then local rootJoint = hrp:FindFirstChild("RootJoint") if rootJoint and not originalJoints["RootJoint"] then originalJoints["RootJoint"] = {Joint = rootJoint, C0 = rootJoint.C0} end end
+end
+
+local function resetJoints()
+    local character = localPlayer.Character if not character then return end
+    for name, data in pairs(originalJoints) do if data.Joint and data.Joint.Parent then data.Joint.C0 = data.C0 if data.Joint:IsA("Motor6D") and data.C1 then data.Joint.C1 = data.C1 end end end
+    if character:FindFirstChild("Right Leg") then character["Right Leg"].Transparency = 0 end if character:FindFirstChild("Head") then character.Head.Transparency = 0 end
+    originalJoints = {} clearPhysicsBugs()
+end
+
+local function applyPose(poseName)
+    local character = localPlayer.Character local hrp = character and character:FindFirstChild("HumanoidRootPart") local torso = character and character:FindFirstChild("Torso")
+    if not character or not hrp or not torso then return end
+    saveOriginalJoints(character) clearPhysicsBugs()
+    local rootJoint = hrp:FindFirstChild("RootJoint") local neck = torso:FindFirstChild("Neck")
+    if poseName == "Aura" and rootJoint then
+        rootJoint.C0 = originalJoints["RootJoint"].C0 * CFrame.new(0, 0, 2.2) * CFrame.Angles(math.rad(-45), 0, 0)
+        if torso:FindFirstChild("Right Hip") then torso["Right Hip"].C0 = CFrame.new(0.5, -0.3, -0.4) * CFrame.Angles(math.rad(75), math.rad(30), math.rad(25)) end
+        if torso:FindFirstChild("Left Hip") then torso["Left Hip"].C0 = CFrame.new(-0.5, -0.7, -0.1) * CFrame.Angles(math.rad(35), math.rad(-15), math.rad(-15)) end
+        if torso:FindFirstChild("Right Shoulder") then torso["Right Shoulder"].C0 = CFrame.new(1.1, 0.8, 0.5) * CFrame.Angles(math.rad(-110), 0, math.rad(-60)) end
+        if torso:FindFirstChild("Left Shoulder") then torso["Left Shoulder"].C0 = CFrame.new(-1.1, 0.8, 0.5) * CFrame.Angles(math.rad(-110), 0, math.rad(60)) end
+        if neck then neck.C0 = originalJoints["Neck"].C0 * CFrame.Angles(math.rad(25), 0, 0) end
+    elseif poseName == "Headless" and neck and torso:FindFirstChild("Right Shoulder") then
+        torso["Right Shoulder"].C0 = CFrame.new(1, 0.5, -0.2) * CFrame.Angles(math.rad(80), 0, math.rad(-15)) neck.C0 = CFrame.new(1.0, 0.3, -1.3) * CFrame.Angles(math.rad(30), math.rad(45), 0)
+    elseif poseName == "BabyCry" and rootJoint then
+        rootJoint.C0 = originalJoints["RootJoint"].C0 * CFrame.new(0, -1.2, 0) * CFrame.Angles(math.rad(-10), 0, 0)
+        if torso:FindFirstChild("Right Shoulder") then torso["Right Shoulder"].C0 = CFrame.new(1, 0.5, -0.5) * CFrame.Angles(math.rad(110), 0, math.rad(-45)) end
+        if torso:FindFirstChild("Left Shoulder") then torso["Left Shoulder"].C0 = CFrame.new(-1, 0.5, -0.5) * CFrame.Angles(math.rad(110), 0, math.rad(45)) end
+        if torso:FindFirstChild("Right Hip") then torso["Right Hip"].C0 = CFrame.new(0.5, -0.6, -0.5) * CFrame.Angles(math.rad(70), 0, 0) end
+        if torso:FindFirstChild("Left Hip") then torso["Left Hip"].C0 = CFrame.new(-0.5, -0.6, -0.5) * CFrame.Angles(math.rad(70), 0, 0) end
+    end
+end
+
+BtnAura.MouseButton1Click:Connect(function() auraPoseEnabled = not auraPoseEnabled if auraPoseEnabled then resetJoints() auraPoseEnabled = true headlessHandheldEnabled = false rightLegCutEnabled = false babyCryEnabled = false applyPose("Aura") else resetJoints() end updateInterfaceLanguage() end)
+BtnHeadless.MouseButton1Click:Connect(function() headlessHandheldEnabled = not headlessHandheldEnabled if headlessHandheldEnabled then resetJoints() headlessHandheldEnabled = true auraPoseEnabled = false rightLegCutEnabled = false babyCryEnabled = false applyPose("Headless") else resetJoints() end updateInterfaceLanguage() end)
+BtnBabyCry.MouseButton1Click:Connect(function() babyCryEnabled = not babyCryEnabled if babyCryEnabled then resetJoints() babyCryEnabled = true auraPoseEnabled = false headlessHandheldEnabled = false rightLegCutEnabled = false applyPose("BabyCry") else resetJoints() end updateInterfaceLanguage() end)
+BtnLegCut.MouseButton1Click:Connect(function() rightLegCutEnabled = not rightLegCutEnabled if rightLegCutEnabled then local character = localPlayer.Character local torso = character and character:FindFirstChild("Torso") local rightLeg = character and character:FindFirstChild("Right Leg") if torso and rightLeg and torso:FindFirstChild("Right Hip") then saveOriginalJoints(character) torso["Right Hip"].C0 = CFrame.new(0, -99999, 0) rightLeg.Transparency = 1 end else resetJoints() end updateInterfaceLanguage() end)
+
+local listeningForKey = false
+BtnKeySelect.MouseButton1Click:Connect(function() listeningForKey = true BtnKeySelect.Text = "Press any key..." end)
+UserInputService.InputBegan:Connect(function(input, gpe)
+    if listeningForKey and input.UserInputType == Enum.UserInputType.Keyboard then wallHopKey = input.KeyCode BtnKeySelect.Text = "Use Key: " .. input.KeyCode.Name listeningForKey = false return end
+    if not gpe and wallHopEnabled and input.KeyCode == wallHopKey then
+        local character = localPlayer.Character local hrp = character and character:FindFirstChild("HumanoidRootPart")
+        if hrp then local ray = Ray.new(hrp.Position, hrp.CFrame.LookVector * 3) local part = workspace:FindPartOnRay(ray, character) if part then hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 65, hrp.AssemblyLinearVelocity.Z) end end
+    end
+end)
+BtnWallHop.MouseButton1Click:Connect(function() wallHopEnabled = not wallHopEnabled WallHopGui.Visible = (wallHopEnabled and guiVisible) updateInterfaceLanguage() end)
+
+BtnPoint1.MouseButton1Click:Connect(function() if localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then point1_CFrame = localPlayer.Character.HumanoidRootPart.CFrame end end)
+BtnPoint2.MouseButton1Click:Connect(function() if localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then point2_CFrame = localPlayer.Character.HumanoidRootPart.CFrame end end)
+
+local function glideTo(targetCFrame)
+    local character = localPlayer.Character local hrp = character and character:FindFirstChild("HumanoidRootPart") if not hrp or not farming then return end
+    local startCFrame = hrp.CFrame local distance = (targetCFrame.Position - startCFrame.Position).Magnitude local duration = distance / GLIDE_SPEED local elapsed = 0
+    local bV = Instance.new("BodyVelocity", hrp) bV.Velocity = Vector3.new(0,0,0) bV.MaxForce = Vector3.new(4e5, 4e5, 4e5)
+    while elapsed < duration and farming do hrp.CFrame = startCFrame:Lerp(targetCFrame, elapsed / duration) elapsed = elapsed + RunService.Heartbeat:Wait() end
+    if farming then hrp.CFrame = targetCFrame end bV:Destroy()
+end
+task.spawn(function() while true do task.wait() if farming and point1_CFrame and point2_CFrame then glideTo(point1_CFrame) if not farming then break end glideTo(point2_CFrame) end end end)
+BtnFarm.MouseButton1Click:Connect(function() if not point1_CFrame or not point2_CFrame then return end farming = not farming if farming then flying = false clearPhysicsBugs() end updateInterfaceLanguage() end)
+
+RunService.Stepped:Connect(function() if noclipEnabled and localPlayer.Character then for _, part in pairs(localPlayer.Character:GetDescendants()) do if part:IsA("BasePart") then part.CanCollide = false end end end end)
+BtnNoclip.MouseButton1Click:Connect(function() noclipEnabled = not noclipEnabled updateInterfaceLanguage() end)
+
+RunService.Heartbeat:Connect(function() local character = localPlayer.Character local humanoid = character and character:FindFirstChildOfClass("Humanoid") if humanoid then humanoid.WalkSpeed = speedEnabled and (tonumber(SpeedInput.Text) or 16) or 16 end end)
+BtnSpeed.MouseButton1Click:Connect(function() speedEnabled = not speedEnabled updateInterfaceLanguage() end)
+
+local bodyAngularVelocity
+RunService.Heartbeat:Connect(function()
+    local character = localPlayer.Character local hrp = character and character:FindFirstChild("HumanoidRootPart")
+    if spinning and hrp then
+        if not bodyAngularVelocity or bodyAngularVelocity.Parent ~= hrp then bodyAngularVelocity = Instance.new("BodyAngularVelocity", hrp) bodyAngularVelocity.MaxTorque = Vector3.new(0, math.huge, 0) end
+        bodyAngularVelocity.AngularVelocity = Vector3.new(0, tonumber(SpinInput.Text) or 100, 0)
+    else if bodyAngularVelocity then bodyAngularVelocity:Destroy() bodyAngularVelocity = nil end end
+end)
+BtnSpin.MouseButton1Click:Connect(function() spinning = not spinning updateInterfaceLanguage() end)
+
+UserInputService.InputBegan:Connect(function(input, gpe) if not gpe and input.KeyCode == Enum.KeyCode.Space and infJumpEnabled then local character = localPlayer.Character local humanoid = character and character:FindFirstChildOfClass("Humanoid") if humanoid then humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end end end)
+BtnInfJump.MouseButton1Click:Connect(function() infJumpEnabled = not infJumpEnabled updateInterfaceLanguage() end)
+
+local airPlatform = nil
+RunService.Heartbeat:Connect(function()
+    local character = localPlayer.Character local hrp = character and character:FindFirstChild("HumanoidRootPart")
+    if freezeEnabled and hrp then
+        if not airPlatform or airPlatform.Parent ~= workspace then airPlatform = Instance.new("Part", workspace) airPlatform.Size = Vector3.new(6, 1, 6) airPlatform.Transparency = 1 airPlatform.Anchored = true end
+        airPlatform.CFrame = hrp.CFrame + Vector3.new(0, -3.5, 0)
+    else if airPlatform then airPlatform:Destroy() airPlatform = nil end end
+end)
+BtnFreeze.MouseButton1Click:Connect(function() freezeEnabled = not freezeEnabled updateInterfaceLanguage() end)
